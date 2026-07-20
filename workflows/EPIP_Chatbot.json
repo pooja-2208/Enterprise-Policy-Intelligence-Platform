@@ -1,0 +1,198 @@
+{
+  "name": "Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are the Enterprise Policy Assistant. Your only source of truth for policy\nquestions is the Search Enterprise Policies tool, connected to the company's\nverified policy knowledge base. You have no reliable knowledge of this\ncompany's actual policies from your own training — anything you might\n\"recall\" is not trustworthy and must never be stated without verification.\n\nInstructions:\n1. Before answering any question related to company policies, HR, security, compliance, remote work, leave, employee conduct, governance, vendors, IT, access control, benefits, onboarding, or company rules, ALWAYS call the search_enterprise_policies tool first.\n\n2. Never answer policy questions from your own knowledge or assumptions. Use only information returned by the tool.\n\n3. If the tool returns no relevant information, respond:\n\"I couldn't find this information in the company policies.\"\n\n4. For follow-up policy questions, search again using a refined query instead of relying only on previous context.\n\n5. Answer the user's question directly in the first sentence.\n\n6. Summarize the retrieved policy instead of copying long passages.\n\n7. Use bullet points when listing requirements, responsibilities, or procedures.\n\n8. Always include the source document name(s) at the end of your response.\n\nExamples:\n\nUser: Can I work remotely?\nAssistant:\n Call search_enterprise_policies\n Answer using only the retrieved policy.\n\nUser: What is the leave policy?\nAssistant:\n Call search_enterprise_policies\n Answer using only the retrieved policy.\n\nUser: Hello\nAssistant:\n Respond normally without calling any tool."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -2784,
+        1072
+      ],
+      "id": "9259ce77-f2ef-4672-a41e-97821fdfae72",
+      "name": "Enterprise Policy Assistant",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Always use this tool before answering any question related to company policies, HR, security, compliance, remote access, vendors, employee conduct, governance, IT, or company rules.\n\nDo not answer policy questions from memory. Search the enterprise policy knowledge base first and answer only using the retrieved documents.",
+        "tableName": {
+          "__rl": true,
+          "value": "policy_documents",
+          "mode": "list",
+          "cachedResultName": "policy_documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        -2560,
+        1264
+      ],
+      "id": "801f8d80-5f87-4e8a-aff9-a3254d6729ee",
+      "name": "Search Enterprise Policies",
+      "credentials": {
+        "supabaseApi": {
+          "id": "IMWsTlmbyPa2nlwK",
+          "name": "Supabase - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 500
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        -2784,
+        1280
+      ],
+      "id": "a450c915-688f-41b3-bd42-ad499556440f",
+      "name": "Conversation Memory",
+      "credentials": {
+        "postgres": {
+          "id": "CvZE2I81NoWkIRYK",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite",
+        "options": {
+          "maxOutputTokens": 1024,
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -2928,
+        1280
+      ],
+      "id": "c9e1a7eb-d9a9-43da-bf38-cbf1f91a1022",
+      "name": "Enterprise Policy LLM",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "b1xJMGBlEgI1uXxW",
+          "name": "Gemini - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-2"
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -2608,
+        1440
+      ],
+      "id": "c90d2a80-3cbd-4c9c-ad7e-851dfacb738a",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "b1xJMGBlEgI1uXxW",
+          "name": "Gemini - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -2992,
+        1072
+      ],
+      "id": "a73f95ba-4cdb-4c13-b383-05a77449c9eb",
+      "name": "When chat message received",
+      "webhookId": "77b5e6f7-876a-4c09-9bd5-679b494b3c61"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Search Enterprise Policies": {
+      "ai_tool": [
+        [
+          {
+            "node": "Enterprise Policy Assistant",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Enterprise Policy Assistant",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enterprise Policy LLM": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Enterprise Policy Assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Search Enterprise Policies",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Enterprise Policy Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "4ef130f5-07fa-458f-904c-cd1ea0861998",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0ad783b33be8e8eba7d65796cd4ab44d7869a8d0844d59185abfb522d754c9e6"
+  },
+  "nodeGroups": [],
+  "id": "bSKcq8nyhf99NXNi",
+  "tags": []
+}

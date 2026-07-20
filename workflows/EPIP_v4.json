@@ -1,0 +1,1111 @@
+{
+  "name": "EPIP_v4",
+  "nodes": [
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        1904
+      ],
+      "id": "4ca98c13-1c09-4dcc-b6bc-d857cf4c7ed5",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "O06TnJdA8OzV4A68",
+          "name": "Gemini - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a document classifier for an Enterprise Policy Intelligence Platform (EPIP).\n\nDetermine whether the following document is a formal enterprise policy document.\n\nEnterprise policy documents include:\n- Information Security Policies\n- HR Policies\n- Codes of Conduct\n- Standard Operating Procedures (SOPs)\n- Governance Frameworks\n- Compliance Guidelines\n- Data Protection Policies\n- Privacy Policies\n- Acceptable Use Policies\n- Asset Management Policies\n- Password Policies\n- Business Continuity Policies\n- Similar organizational rule-setting documents.\n\nDocuments that are NOT enterprise policies include:\n- Resumes/CVs\n- Invoices\n- Meeting Notes or Minutes\n- Presentations\n- Research Papers\n- External Contracts\n- Personal Documents\n- Bank Statements\n- General Correspondence\n\nClassify the document based on its primary purpose, not just the presence of policy-related words.\n\nDocument Filename:\n{{ $('Filter Drive Changes').item.json.file.name }}\n\nDocument Content:\n{{ $('PDF Extraction').item.json.text }}\n\nReturn ONLY valid JSON in the following format:\n\n{\n  \"is_policy\": true,\n  \"confidence\": 0.98,\n  \"document_type\": \"Enterprise Policy\",\n  \"reason\": \"One sentence explaining the decision.\"\n}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1920,
+        1456
+      ],
+      "id": "bdd1af2e-333a-4333-9896-8f004fdff6f6",
+      "name": "Policy Classifier"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM policy_documents\nWHERE metadata->>'file_id' = $1;",
+        "options": {
+          "queryReplacement": "=={{ [$json.fileId] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1040,
+        1312
+      ],
+      "id": "4134bcd0-fc28-45a1-b901-0f3475bb762c",
+      "name": "File Metadata",
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {
+          "keepSource": "json"
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1696,
+        1456
+      ],
+      "id": "2f83cf86-295f-4025-bfec-a9d242933e91",
+      "name": "PDF Extraction"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{$json.fileId}}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1488,
+        1456
+      ],
+      "id": "e1f76999-64f0-4193-a583-53f4f34e049c",
+      "name": "File Download",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Q2KMt4GbwDz6V9Ep",
+          "name": "Google Drive - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d03a6a03-316e-4793-86bd-aee9839ad1d0",
+              "leftValue": "={{ $json.output.is_policy }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "0ad329be-1609-46b9-b098-dc5fbf81e6e0",
+              "leftValue": "={{ $json.output.confidence }}",
+              "rightValue": 0.8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2448,
+        1456
+      ],
+      "id": "61aac20f-0c58-4047-9640-0c56d6ec8ecc",
+      "name": "Validate Enterprise Policy"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a385f4fe-f441-46d2-bdc8-45bdf79eaa64",
+              "leftValue": "={{$json.checksum}}",
+              "rightValue": "={{$json.file.md5Checksum}}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        720,
+        1008
+      ],
+      "id": "8935d7da-d01a-4aca-ad03-07cc00927b41",
+      "name": "Is Checksum not same?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a62ea05f-2799-4242-a652-f36a03b986cf",
+              "leftValue": "={{ $json.document_exists }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        736,
+        1440
+      ],
+      "id": "980b71a3-6ee8-49be-9643-5f572d79bb31",
+      "name": "Document Exists?"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        416,
+        1440
+      ],
+      "id": "204b3668-b2fa-4148-81f6-029d5c1bfd98",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    EXISTS (\n        SELECT 1\n        FROM document_registry\n        WHERE file_id = $1\n    ) AS document_exists,\n    (\n        SELECT checksum\n        FROM document_registry\n        WHERE file_id = $1\n    ) AS checksum;",
+        "options": {
+          "queryReplacement": "={{ [$json.fileId] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -32,
+        1312
+      ],
+      "id": "03ccee94-261e-46ab-b522-a160f4cc14d8",
+      "name": "Document Exists & Checksum Info",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM document_registry\nWHERE file_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$json.fileId] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        496,
+        624
+      ],
+      "id": "7d338166-abe5-40a9-ac1b-dd7317f648d2",
+      "name": "Delete Existing Registry Record",
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM policy_documents\nWHERE metadata->>'file_id' = $1;",
+        "options": {
+          "queryReplacement": "=={{ [$json.fileId] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        304,
+        448
+      ],
+      "id": "65bc094a-2ffc-4b89-8872-d6cfaa3b2d36",
+      "name": "Delete Existing Chunks",
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2d271159-2dae-410f-bf04-4116fb3d8416",
+              "leftValue": "={{$json.removed}}",
+              "rightValue": "is true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "13c7f846-00ae-4638-8ca9-cdf6cccc77b8",
+              "leftValue": "={{$json.file.trashed}}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -64,
+        1040
+      ],
+      "id": "e770851c-07c0-4af2-bbeb-c05a7d48260e",
+      "name": "Check Delete Event"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE sync_state\nSET page_token = $1\nWHERE id = 1;",
+        "options": {
+          "queryReplacement": "={{ $('Get Drive Changes').first().json.newStartPageToken }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -160,
+        832
+      ],
+      "id": "ec3d6f51-ff5b-4bc6-bb63-10f3f81a3273",
+      "name": "Update Sync State",
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const changes = $input.first().json.changes || [];\n\nconst EPIP_FOLDER_ID = \"1YS7OLQRUGvcBcIiikBuzctLDz8rdfUcK\";\n\nreturn changes\n  .filter(change =>\n    change.file &&\n    change.file.mimeType === \"application/pdf\" &&\n    change.file.parents?.includes(EPIP_FOLDER_ID)\n  )\n  .map(change => ({ json: change }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        1024
+      ],
+      "id": "59bf4333-6eb6-480f-823b-27b44dd0323e",
+      "name": "Filter Drive Changes",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/changes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageToken",
+              "value": "={{$json.page_token}}"
+            },
+            {
+              "name": "fields",
+              "value": "changes(fileId,removed,file(name,mimeType,modifiedTime,version,md5Checksum,trashed,parents)),newStartPageToken"
+            },
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -1008,
+        1024
+      ],
+      "id": "9914cc60-498b-4d58-99db-cff7593d2fd6",
+      "name": "Get Drive Changes",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Q2KMt4GbwDz6V9Ep",
+          "name": "Google Drive - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT page_token\nFROM sync_state\nWHERE id = 1;",
+        "options": {
+          "connectionTimeout": 30
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -1232,
+        1024
+      ],
+      "id": "e341c928-d022-47d7-b105-c13d5f71ac44",
+      "name": "Get Sync State",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2224,
+        1168
+      ],
+      "id": "d5f9645b-790d-4af4-969a-49dc0d33f729",
+      "name": "Merge2"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"is_policy\": true,\n  \"confidence\": 0.99,\n  \"document_type\": \"Enterprise Policy\",\n  \"reason\": \"This document is an HR policy defining employee conduct and organizational rules.\"\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2032,
+        1696
+      ],
+      "id": "f2894b90-b231-43ea-adaf-cd7493d2f6fc",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1248,
+        1200
+      ],
+      "id": "487fa123-5300-4bdb-a231-a0ac4766048d",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -560,
+        1024
+      ],
+      "id": "00b6d3f4-2ef9-48c6-b10a-fd64002b834f",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "document_registry",
+          "mode": "list",
+          "cachedResultName": "document_registry"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chunk_count": 0,
+            "file_id": "={{$json.metadata.file_id}}",
+            "file_name": "={{$json.metadata.file_name}}",
+            "checksum": "={{$json.metadata.checksum}}",
+            "modified_time": "={{$json.metadata.modified_time}}",
+            "status": "Indexed"
+          },
+          "matchingColumns": [
+            "file_id"
+          ],
+          "schema": [
+            {
+              "id": "file_id",
+              "displayName": "file_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "checksum",
+              "displayName": "checksum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "modified_time",
+              "displayName": "modified_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "last_indexed_at",
+              "displayName": "last_indexed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "chunk_count",
+              "displayName": "chunk_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3792,
+        1904
+      ],
+      "id": "c01902db-6923-450d-af90-cebfd4593009",
+      "name": "Insert or update rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "Wa1ooD3L8Hg6oRWa",
+          "name": "Postgres - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $('PDF Extraction').item.json.text }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file_id",
+                "value": "={{$json.fileId}}"
+              },
+              {
+                "name": "file_name",
+                "value": "={{$json.file.name}}"
+              },
+              {
+                "name": "modified_time",
+                "value": "={{$json.file.modifiedTime}}"
+              },
+              {
+                "name": "version",
+                "value": "={{$json.file.version}}"
+              },
+              {
+                "name": "mime_type",
+                "value": "={{$json.file.mimeType}}"
+              },
+              {
+                "name": "source_url",
+                "value": "={{'https://drive.google.com/file/d/' + $json.fileId + '/view'}}"
+              },
+              {
+                "name": "checksum",
+                "value": "={{$json.file.md5Checksum}}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        3056,
+        1712
+      ],
+      "id": "302cb16e-0c16-4455-a7b9-391e880f8df8",
+      "name": "Default Data Loader",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1440,
+        1024
+      ],
+      "id": "676f64a7-5dcb-4b64-b86a-4c4ec0f6998e",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2768,
+        1712
+      ],
+      "id": "3a476379-4bd1-43ab-9bd0-01479cfb41d1",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "O06TnJdA8OzV4A68",
+          "name": "Gemini - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "policy_documents",
+          "mode": "list",
+          "cachedResultName": "policy_documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        2912,
+        1440
+      ],
+      "id": "c8cd27a2-97e0-443d-8f30-a579363eb2a7",
+      "name": "Supabase Vector Store",
+      "notesInFlow": false,
+      "credentials": {
+        "supabaseApi": {
+          "id": "IMWsTlmbyPa2nlwK",
+          "name": "Supabase - EPIP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2704,
+        1440
+      ],
+      "id": "6b7093d5-e264-4463-9a5b-86e7215561cf",
+      "name": "Wait",
+      "webhookId": "7f2bee2a-6c07-40a3-9c45-b1ef60cf4294"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Policy Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF Extraction": {
+      "main": [
+        [
+          {
+            "node": "Policy Classifier",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Download": {
+      "main": [
+        [
+          {
+            "node": "PDF Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Checksum not same?": {
+      "main": [
+        [
+          {
+            "node": "File Metadata",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Exists?": {
+      "main": [
+        [
+          {
+            "node": "Is Checksum not same?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "File Download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Document Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Exists & Checksum Info": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Check Delete Event": {
+      "main": [
+        [
+          {
+            "node": "Delete Existing Registry Record",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Delete Existing Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Document Exists & Checksum Info",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Enterprise Policy": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Existing Registry Record": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Existing Chunks": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Drive Changes": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Drive Changes": {
+      "main": [
+        [
+          {
+            "node": "Filter Drive Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sync State": {
+      "main": [
+        [
+          {
+            "node": "Get Drive Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Policy Classifier": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Validate Enterprise Policy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Policy Classifier",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Metadata": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "File Download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Update Sync State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Delete Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert or update rows in a table": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Sync State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Insert or update rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a87e0f88-0196-4b19-91d4-b5ead0504fc5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0ad783b33be8e8eba7d65796cd4ab44d7869a8d0844d59185abfb522d754c9e6"
+  },
+  "nodeGroups": [],
+  "id": "bSKcq8nyhf99NXNi",
+  "tags": []
+}
